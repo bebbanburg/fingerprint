@@ -13,6 +13,10 @@ type KeyTells struct {
 	// or two (BoringSSL: Chrome, curl_cffi, current uTLS).
 	SharedX25519 bool `json:"shared_x25519,omitempty"`
 	SplitX25519  bool `json:"split_x25519,omitempty"`
+	// The hybrid group with a key share, which dates the TLS stack:
+	// X25519Kyber768Draft00 (0x6399) in Chrome 124-130, X25519MLKEM768
+	// (0x11ec) from Chrome 131 and Firefox 132. 0 when none.
+	Hybrid uint16 `json:"hybrid,omitempty"`
 	// enc of the ECH extension (Chrome and Firefox send a GREASE one).
 	ECHEnc []byte `json:"ech_enc,omitempty"`
 	// A 32-byte enc that no X25519 key pair can produce: BoringSSL never sends
@@ -94,9 +98,9 @@ func ParseKeyTells(msg []byte) (KeyTells, error) {
 				case g == groupX25519 && len(k) == 32:
 					x25519 = k
 				case g == groupX25519MLKEM && len(k) == 1184+32:
-					hybrid = k[1184:]
+					hybrid, t.Hybrid = k[1184:], g
 				case g == groupX25519Kyber && len(k) == 32+1184:
-					hybrid = k[:32]
+					hybrid, t.Hybrid = k[:32], g
 				}
 			}
 		case extECH:

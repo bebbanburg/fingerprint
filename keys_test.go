@@ -105,22 +105,27 @@ func TestKeyTells(t *testing.T) {
 		exts          [][]byte
 		shared, split bool
 		echBad        bool
+		hybrid        uint16
 	}{
-		{"BoringSSL: two keys", [][]byte{ext(extKeyShare, vec16(share(0x0a0a, []byte{0}), share(groupX25519MLKEM, append(mlkem, other.PublicKey().Bytes()...)), share(groupX25519, pub)))}, false, true, false},
-		{"uTLS: one key", [][]byte{ext(extKeyShare, vec16(share(groupX25519MLKEM, append(mlkem, pub...)), share(groupX25519, pub)))}, true, false, false},
-		{"Kyber draft order", [][]byte{ext(extKeyShare, vec16(share(groupX25519Kyber, append(bytes.Clone(pub), mlkem...)), share(groupX25519, pub)))}, true, false, false},
-		{"hybrid only", [][]byte{ext(extKeyShare, vec16(share(groupX25519MLKEM, append(mlkem, pub...))))}, false, false, false},
-		{"X25519 only", [][]byte{ext(extKeyShare, vec16(share(groupX25519, pub)))}, false, false, false},
-		{"valid GREASE ECH", [][]byte{ext(extECH, echOuter(pub))}, false, false, false},
-		{"top bit set", [][]byte{ext(extECH, echOuter(bad))}, false, false, true},
-		{"zero enc", [][]byte{ext(extECH, echOuter(make([]byte, 32)))}, false, false, true},
-		{"enc = p", [][]byte{ext(extECH, echOuter(p))}, false, false, true},
-		{"inner ECH ignored", [][]byte{ext(extECH, []byte{1})}, false, false, false},
+		{"BoringSSL: two keys", [][]byte{ext(extKeyShare, vec16(share(0x0a0a, []byte{0}), share(groupX25519MLKEM, append(mlkem, other.PublicKey().Bytes()...)), share(groupX25519, pub)))}, false, true, false, groupX25519MLKEM},
+		{"uTLS: one key", [][]byte{ext(extKeyShare, vec16(share(groupX25519MLKEM, append(mlkem, pub...)), share(groupX25519, pub)))}, true, false, false, groupX25519MLKEM},
+		{"Kyber draft order", [][]byte{ext(extKeyShare, vec16(share(groupX25519Kyber, append(bytes.Clone(pub), mlkem...)), share(groupX25519, pub)))}, true, false, false, groupX25519Kyber},
+		{"hybrid only", [][]byte{ext(extKeyShare, vec16(share(groupX25519MLKEM, append(mlkem, pub...))))}, false, false, false, groupX25519MLKEM},
+		{"short hybrid share", [][]byte{ext(extKeyShare, vec16(share(groupX25519MLKEM, pub), share(groupX25519, pub)))}, false, false, false, 0},
+		{"X25519 only", [][]byte{ext(extKeyShare, vec16(share(groupX25519, pub)))}, false, false, false, 0},
+		{"valid GREASE ECH", [][]byte{ext(extECH, echOuter(pub))}, false, false, false, 0},
+		{"top bit set", [][]byte{ext(extECH, echOuter(bad))}, false, false, true, 0},
+		{"zero enc", [][]byte{ext(extECH, echOuter(make([]byte, 32)))}, false, false, true, 0},
+		{"enc = p", [][]byte{ext(extECH, echOuter(p))}, false, false, true, 0},
+		{"inner ECH ignored", [][]byte{ext(extECH, []byte{1})}, false, false, false, 0},
 	} {
 		kt, err := ParseKeyTells(hello(c.exts...))
-		if err != nil || kt.SharedX25519 != c.shared || kt.SplitX25519 != c.split || kt.ECHEncBad != c.echBad {
+		if err != nil || kt.SharedX25519 != c.shared || kt.SplitX25519 != c.split || kt.ECHEncBad != c.echBad || kt.Hybrid != c.hybrid {
 			t.Errorf("%s: %+v %v", c.name, kt, err)
 		}
+	}
+	if kt, _ := ParseKeyTells(ClientHelloMsg(goClientHello(t))); kt.Hybrid != groupX25519MLKEM {
+		t.Errorf("Go client hybrid = %#x", kt.Hybrid)
 	}
 	if kt, _ := ParseKeyTells(hello(ext(extECH, echOuter(pub)))); !bytes.Equal(kt.ECHEnc, pub) {
 		t.Error("enc not returned")
